@@ -53,6 +53,10 @@ for target in "${TARGET_ARRAY[@]}"; do
   # (including Windows), which MSBuild accepts where an MSYS /d/... path
   # would not survive the bash -> dotnet boundary.
   obj_dir="$RUNNER_TEMP/aot-obj/$target/"
+  # Likewise bin/: variants of one RID (osx-arm64 and osx-arm64-selftest)
+  # build the same project in different parallel groups, and a shared
+  # bin/Release/<tfm>/<rid>/ lets one overwrite the other's build output.
+  bin_dir="$RUNNER_TEMP/aot-bin/$target/"
 
   # Pseudo-target decorations select publish variants of the same RID; the
   # artifact directory keeps the decorated name so the validate job can
@@ -89,6 +93,7 @@ for target in "${TARGET_ARRAY[@]}"; do
       ${variant_args[@]+"${variant_args[@]}"} \
       -c Release \
       -p:BaseIntermediateOutputPath="$obj_dir" \
+      -p:BaseOutputPath="$bin_dir" \
       --output "artifacts/$host_name/$target"; then
 
       echo "✅ Cross-compilation build succeeded for $target"
@@ -127,6 +132,7 @@ for target in "${TARGET_ARRAY[@]}"; do
       ${variant_args[@]+"${variant_args[@]}"} \
       -c Release \
       -p:BaseIntermediateOutputPath="$obj_dir" \
+      -p:BaseOutputPath="$bin_dir" \
       ${sign_args[@]+"${sign_args[@]}"} \
       --output "artifacts/$host_name/$target"; then
 
@@ -146,6 +152,7 @@ for target in "${TARGET_ARRAY[@]}"; do
       -c Release \
       -p:InvariantGlobalization=true \
       -p:BaseIntermediateOutputPath="$obj_dir" \
+      -p:BaseOutputPath="$bin_dir" \
       --output "artifacts/$host_name/$target"; then
 
       echo "✅ Windows publish succeeded for $target"
