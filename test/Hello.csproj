@@ -18,6 +18,11 @@
          dispatch) through the link shim, while win-x64 keeps covering the
          net10.0 floor. Bump on each new .NET release. -->
     <TargetFramework Condition="'$(RuntimeIdentifier)' == 'win-arm64'">net11.0</TargetFramework>
+    <!-- Explicit override for one-off publishes (windows-hardening.yml runs a
+         net11.0 win-x64 Hello on real Windows). A plain -p:TargetFramework
+         does not work: NuGet strips that global property from restore, so
+         the assets file never gets the overridden framework. -->
+    <TargetFramework Condition="'$(HelloTargetFramework)' != ''">$(HelloTargetFramework)</TargetFramework>
     <PublishAot>true</PublishAot>
 
     <!-- Selftest publishes (see Program.cs) exercise real ICU, zlib and

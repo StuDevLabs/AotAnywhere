@@ -13,11 +13,36 @@
 uintptr_t __security_cookie = 0x00002B992DDFA232ULL;
 uintptr_t __security_cookie_complement = ~0x00002B992DDFA232ULL;
 
+#if defined(__x86_64__)
+/* MSVC x64 treats __security_check_cookie as a register-preserving helper,
+   not an ordinary call: /GS epilogues load the cookie into rcx and call it
+   AFTER placing the return value in rax, relying on it to touch nothing but
+   rcx and flags (MSVC's own is the hand-written amdsecgs.asm). A C version
+   is free to use rax - zig's unoptimized build does `mov %rcx,%rax` - which
+   turns every /GS-protected runtime function's return value into
+   (cookie ^ rsp): garbage module handles, config values and success flags
+   (issues #126, #127). Failure takes the same exit as MSVC's
+   __report_gsfailure: __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE).
+   (arm64 MSVC code uses __security_push/pop_cookie below instead.) */
+__asm__(
+    "  .text\n"
+    "  .globl __security_check_cookie\n"
+    "  .def __security_check_cookie; .scl 2; .type 32; .endef\n"
+    "  .p2align 4\n"
+    "__security_check_cookie:\n"
+    "  cmpq __security_cookie(%rip), %rcx\n"
+    "  jne  1f\n"
+    "  ret\n"
+    "1:\n"
+    "  movl $2, %ecx\n"
+    "  int  $0x29\n");
+#else
 void __security_check_cookie(uintptr_t cookie)
 {
     if (cookie != __security_cookie)
         __builtin_trap();
 }
+#endif
 
 /* Randomize the cookie like MSVC's __security_init_cookie. Registered in
    .CRT$XCAA - the first C++-init slot, which the MinGW CRT runs via
