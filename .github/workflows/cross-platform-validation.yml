@@ -415,7 +415,11 @@ jobs:
             echo "--- Testing binaries built from $host ---"
             
             if [ ! -d "binaries-$host" ]; then
+              # Count every expected target as failed: otherwise a missing
+              # host artifact contributes nothing to total_count and the
+              # job can go green on the other hosts' binaries alone.
               echo "❌ No artifacts found for host: $host"
+              total_count=$((total_count + ${#TARGET_ARRAY[@]}))
               continue
             fi
             

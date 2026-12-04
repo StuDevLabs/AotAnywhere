@@ -386,12 +386,14 @@
     <!-- ld64 applies the exports list to every input, so the standard
          pipeline also hides the externals the runtime's static libraries
          define. Do the same on copies of those archives (the originals live
-         in the NuGet cache) and link the copies instead. -->
+         in the NuGet cache) and link the copies instead. The staging
+         directory is per link (named after the ILC object), since the task
+         clears it first and two links may share an intermediate directory. -->
     <AotAnywhereDemoteAppleArchives Condition="'$(_MacApplyExportsList)' == 'true'"
                                     LinkArgs="@(_MacLinkArg)"
                                     Archives="@(NativeLibrary)"
                                     ExportsFile="$(ExportsFile)"
-                                    OutputDir="$(_MacManagedObjDir)/aotanywhere-demoted-libs">
+                                    OutputDir="$(_MacManagedObjDir)/aotanywhere-demoted-libs/$([System.IO.Path]::GetFileName($(NativeObject)))">
       <Output TaskParameter="RewrittenLinkArgs" ItemName="_MacDemotedLinkArg" />
     </AotAnywhereDemoteAppleArchives>
     <ItemGroup Condition="'$(_MacApplyExportsList)' == 'true'">
