@@ -37,6 +37,20 @@ public sealed class AotAnywhereDemoteAppleArchives : MSBuildTask
             ? new HashSet<string>(StringComparer.Ordinal)
             : MachoExportsDemoter.ParseExportsList(File.ReadAllLines(ExportsFile));
 
+        // Start from an empty OutputDir: the copies are numbered by position,
+        // so a previous link with a different set of archives would otherwise
+        // leave stale copies behind.
+        try
+        {
+            if (Directory.Exists(OutputDir))
+                Directory.Delete(OutputDir, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.LogError($"AotAnywhere: failed to clear '{OutputDir}': {ex.Message}");
+            return false;
+        }
+
         var redirects = new Dictionary<string, string>(StringComparer.Ordinal);
         var index = 0;
         foreach (var item in Archives)
@@ -67,7 +81,7 @@ public sealed class AotAnywhereDemoteAppleArchives : MSBuildTask
                 Log.LogMessage(MessageImportance.Low,
                     $"AotAnywhere: demoted {demoted} external symbols in '{path}' to private-external, linking '{copy}'.");
             }
-            catch (Exception ex) when (ex is IOException or MachoFormatException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MachoFormatException)
             {
                 Log.LogError($"AotAnywhere: failed to apply the exports list to '{path}': {ex.Message}");
                 return false;

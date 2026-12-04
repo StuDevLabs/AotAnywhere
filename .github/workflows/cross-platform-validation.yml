@@ -263,24 +263,25 @@ jobs:
           # All Linux targets link via the direct zig invocation (the only
           # Linux link flow; the clang shim hard-errors if a Linux link
           # reaches it). The extra linux-x64 variants, spread across the
-          # groups to keep the four streams balanced at 4/3/3/3:
-          #   linux-x64-selftest - net10.0, real ICU/zlib/OpenSSL,
-          #                        exercised at run time
+          # groups to keep the four streams balanced at 4/4/4/4:
+          #   <rid>-selftest     - net10.0, real ICU/zlib/OpenSSL,
+          #                        exercised at run time (on macOS also
+          #                        the ICU shim's exported commons, #124)
           #   lib-linux-x64      - NativeLib=Shared library
-          #   lib-osx-arm64      - NativeLib=Shared dylib, which is where
-          #                        the exports list matters (issue #98)
+          #   lib-osx-*          - NativeLib=Shared dylibs, which is where
+          #                        the exports list matters (#98, #124)
           - name: Build glibc Linux targets
             shell: bash
             run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "linux-x64,linux-arm64,linux-arm,linux-x64-selftest"
-          - name: Build musl Linux targets
+          - name: Build musl Linux targets and macOS arm64 selftest
             shell: bash
-            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "linux-musl-x64,linux-musl-arm64,linux-musl-arm"
+            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "linux-musl-x64,linux-musl-arm64,linux-musl-arm,osx-arm64-selftest"
           - name: Build macOS targets
             shell: bash
-            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "osx-x64,osx-arm64,lib-osx-arm64"
-          - name: Build Windows targets and linux shared library
+            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "osx-x64,osx-arm64,lib-osx-arm64,lib-osx-x64"
+          - name: Build Windows targets, linux shared library and macOS x64 selftest
             shell: bash
-            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "win-x64,win-arm64,lib-linux-x64"
+            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "win-x64,win-arm64,lib-linux-x64,osx-x64-selftest"
 
 
       - name: Upload build artifacts
@@ -319,15 +320,15 @@ jobs:
             runner-name: ubuntu-armv7-qemu
             test-targets: "linux-arm,linux-musl-arm"
             qemu: true
-          # Test macOS binaries on macOS x64
+          # Test macOS binaries on macOS x64 and ARM64. lib-osx-* covers
+          # the shared library (loaded via ctypes) and its export surface;
+          # *-selftest runs real ICU, zlib and the Apple crypto shim.
           - runner: macos-15-intel
             runner-name: macos-x64
-            test-targets: "osx-x64"
-          # Test macOS binaries on macOS ARM64. lib-osx-arm64 covers the
-          # shared library (loaded via ctypes) and its export surface.
+            test-targets: "osx-x64,lib-osx-x64,osx-x64-selftest"
           - runner: macos-latest
             runner-name: macos-arm64
-            test-targets: "osx-arm64,lib-osx-arm64"
+            test-targets: "osx-arm64,lib-osx-arm64,osx-arm64-selftest"
           # Test Windows x64 binaries on Windows x64. The windows-host builds
           # are MSVC-linked (package inert there); the others are zig-linked
           # by the shim's link personality, so this is where the MinGW-glued
@@ -414,7 +415,11 @@ jobs:
             echo "--- Testing binaries built from $host ---"
             
             if [ ! -d "binaries-$host" ]; then
+              # Count every expected target as failed: otherwise a missing
+              # host artifact contributes nothing to total_count and the
+              # job can go green on the other hosts' binaries alone.
               echo "❌ No artifacts found for host: $host"
+              total_count=$((total_count + ${#TARGET_ARRAY[@]}))
               continue
             fi
             
@@ -458,16 +463,16 @@ jobs:
               chmod +x "$binary_path"
 
               # macOS binaries: verify the code signature before running.
-              # osx-x64 was signed with the CI test certificate by the build
-              # job; osx-arm64 carries zig's ad-hoc linker signature. Both
-              # must pass strict verification.
+              # osx-x64 (every variant) was signed with the CI test
+              # certificate by the build job; osx-arm64 carries zig's
+              # ad-hoc linker signature. Both must pass strict verification.
               if [[ "$target" == osx-* || "$target" == lib-osx-* ]]; then
                 echo -n "  Signature check: "
                 if ! codesign --verify --strict "$binary_path"; then
                   echo "❌ FAIL - invalid code signature"
                   continue
                 fi
-                if [[ "$target" == "osx-x64" ]] && ! codesign -dvv "$binary_path" 2>&1 | grep -q "AotAnywhere CI Test"; then
+                if [[ "$target" == *osx-x64* ]] && ! codesign -dvv "$binary_path" 2>&1 | grep -q "AotAnywhere CI Test"; then
                   echo "❌ FAIL - not signed with the CI test certificate"
                   continue
                 fi
@@ -489,11 +494,16 @@ jobs:
                 # The exports list must have been applied (issue #98): zig
                 # ignores -exported_symbols_list, so AotAnywherePatchAppleObject
                 # demotes every ILC external not on the list before the link.
-                # Unapplied, ILC 8 leaves ~14k managed method symbols exported;
-                # applied, only the runtime's static-library externals (a few
-                # hundred) remain - so no managed (S_P_CoreLib_*) symbol may be
-                # exported, and for the dylib the listed hello_add entry point
-                # must still be.
+                # Unapplied, ILC 8 leaves ~14k managed method symbols exported.
+                # AotAnywhereDemoteAppleArchives applies the same list to the
+                # runtime's static libraries (#124), as ld64 does, so their
+                # SystemNative_*/GlobalizationNative_* externals are hidden too;
+                # only C common symbols (the ICU shim's u*_ptr pointers) stay,
+                # since zig's linker exports every common. So: no managed
+                # (S_P_CoreLib_*) or runtime-library symbol may be exported,
+                # DotNetRuntimeDebugHeader (on ILC's list; debuggers find the
+                # runtime through it) must be, and for the dylib so must the
+                # listed hello_add entry point.
                 echo -n "  Exports check: "
                 nm -gU "$binary_path" 2>/dev/null > /tmp/exports.txt
                 export_count=$(wc -l < /tmp/exports.txt | tr -d ' ')
@@ -505,11 +515,19 @@ jobs:
                   echo "❌ FAIL - managed symbols are exported: $(grep -c S_P_CoreLib_ /tmp/exports.txt)"
                   continue
                 fi
+                if grep -qE " _(SystemNative|GlobalizationNative)_" /tmp/exports.txt; then
+                  echo "❌ FAIL - runtime static-library symbols are exported: $(grep -cE ' _(SystemNative|GlobalizationNative)_' /tmp/exports.txt)"
+                  continue
+                fi
+                if ! grep -q " _DotNetRuntimeDebugHeader$" /tmp/exports.txt; then
+                  echo "❌ FAIL - _DotNetRuntimeDebugHeader is not exported"
+                  continue
+                fi
                 if [[ "$target" == lib-* ]] && ! grep -q " T _hello_add$" /tmp/exports.txt; then
                   echo "❌ FAIL - _hello_add is not exported"
                   continue
                 fi
-                echo "✅ $export_count exported symbols, no managed symbols"
+                echo "✅ $export_count exported symbols, no managed or runtime-library symbols"
               fi
 
               # Linux binaries were stripped by the shim's llvm-objcopy

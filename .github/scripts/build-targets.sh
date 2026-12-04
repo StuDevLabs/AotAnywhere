@@ -53,13 +53,17 @@ for target in "${TARGET_ARRAY[@]}"; do
   # (including Windows), which MSBuild accepts where an MSYS /d/... path
   # would not survive the bash -> dotnet boundary.
   obj_dir="$RUNNER_TEMP/aot-obj/$target/"
+  # Likewise bin/: variants of one RID (osx-arm64 and osx-arm64-selftest)
+  # build the same project in different parallel groups, and a shared
+  # bin/Release/<tfm>/<rid>/ lets one overwrite the other's build output.
+  bin_dir="$RUNNER_TEMP/aot-bin/$target/"
 
   # Pseudo-target decorations select publish variants of the same RID; the
   # artifact directory keeps the decorated name so the validate job can
   # exercise each variant:
   #   lib-<rid>      - test/HelloLib, a NativeLib=Shared library (Linux
   #                    and macOS; the dylib proves the exports list is
-  #                    applied on a zig macho link, issue #98)
+  #                    applied on a zig macho link, issues #98 and #124)
   #   <rid>-selftest - Hello with AotAnywhereSelfTest=true: net10.0 and real
   #                    ICU (no InvariantGlobalization), zlib and OpenSSL
   #                    exercised at run time via --selftest
@@ -89,6 +93,7 @@ for target in "${TARGET_ARRAY[@]}"; do
       ${variant_args[@]+"${variant_args[@]}"} \
       -c Release \
       -p:BaseIntermediateOutputPath="$obj_dir" \
+      -p:BaseOutputPath="$bin_dir" \
       --output "artifacts/$host_name/$target"; then
 
       echo "✅ Cross-compilation build succeeded for $target"
@@ -99,12 +104,13 @@ for target in "${TARGET_ARRAY[@]}"; do
     fi
   elif [[ "$rid" == osx-* ]]; then
     echo "Cross-compiling to macOS target using AotAnywhere..."
-    # osx-x64 is signed with the throwaway CI certificate to
-    # exercise the rcodesign signing integration from every host;
-    # osx-arm64 is left with zig's default ad-hoc signature so that
-    # path stays covered too.
+    # osx-x64 (every variant) is signed with the throwaway CI
+    # certificate to exercise the rcodesign signing integration from
+    # every host - zig leaves x64 output unsigned, which the validate
+    # job's strict codesign check would reject; osx-arm64 is left with
+    # zig's default ad-hoc signature so that path stays covered too.
     sign_args=()
-    if [[ "$target" == "osx-x64" ]]; then
+    if [[ "$rid" == "osx-x64" ]]; then
       p12="$PWD/test-cert/cert.p12"
       pass="$PWD/test-cert/cert.pass"
       if command -v cygpath >/dev/null 2>&1; then
@@ -123,9 +129,10 @@ for target in "${TARGET_ARRAY[@]}"; do
     # list was applied (issue #98).
     if dotnet publish "$project" \
       -r "$rid" \
+      ${variant_args[@]+"${variant_args[@]}"} \
       -c Release \
-      -p:InvariantGlobalization=true \
       -p:BaseIntermediateOutputPath="$obj_dir" \
+      -p:BaseOutputPath="$bin_dir" \
       ${sign_args[@]+"${sign_args[@]}"} \
       --output "artifacts/$host_name/$target"; then
 
@@ -145,6 +152,7 @@ for target in "${TARGET_ARRAY[@]}"; do
       -c Release \
       -p:InvariantGlobalization=true \
       -p:BaseIntermediateOutputPath="$obj_dir" \
+      -p:BaseOutputPath="$bin_dir" \
       --output "artifacts/$host_name/$target"; then
 
       echo "✅ Windows publish succeeded for $target"
@@ -204,7 +212,7 @@ for target in "${TARGET_ARRAY[@]}"; do
       fi
 
       # Assert the signing integration actually signed osx-x64
-      if [[ "$target" == "osx-x64" ]]; then
+      if [[ "$rid" == "osx-x64" ]]; then
         if rcodesign print-signature-info "artifacts/$host_name/$target/$binary_name" | grep -q "AotAnywhere CI Test"; then
           echo "✅ Signature check: signed with the CI test certificate"
         else

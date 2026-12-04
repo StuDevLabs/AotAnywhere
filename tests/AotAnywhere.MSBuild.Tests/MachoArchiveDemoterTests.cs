@@ -12,7 +12,7 @@ public class MachoArchiveDemoterTests
 {
     // A BSD ar archive. Names longer than 16 chars (or with spaces) use the
     // "#1/<len>" extended form, as Apple's libtool writes them.
-    static byte[] BuildArchive(params (string Name, byte[] Data)[] members)
+    internal static byte[] BuildArchive(params (string Name, byte[] Data)[] members)
     {
         var bytes = new List<byte>(Encoding.ASCII.GetBytes("!<arch>\n"));
         foreach (var (name, data) in members)
@@ -35,7 +35,7 @@ public class MachoArchiveDemoterTests
 
     static HashSet<string> Keep(params string[] names) => new(names, StringComparer.Ordinal);
 
-    static int Find(byte[] haystack, byte[] needle)
+    internal static int Find(byte[] haystack, byte[] needle)
     {
         for (var i = 0; i + needle.Length <= haystack.Length; i++)
             if (haystack.AsSpan(i, needle.Length).SequenceEqual(needle))
@@ -44,7 +44,7 @@ public class MachoArchiveDemoterTests
     }
 
     // n_type of symbol `index` in the object embedded at `objectStart`.
-    static byte TypeAt(byte[] archive, int objectStart, int index) => archive[objectStart + 32 + 24 + index * 16 + 4];
+    internal static byte TypeAt(byte[] archive, int objectStart, int index) => archive[objectStart + 32 + 24 + index * 16 + 4];
 
     [Test]
     public async Task DemotesMembersAndKeepsListedSymbols()
