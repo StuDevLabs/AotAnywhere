@@ -8,6 +8,11 @@
          post-link chmod 644). net10.0 keeps it on the package's supported
          floor. -->
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Windows DLLs publish as the newest .NET (net11.0): ILCompiler 11+
+         adds the import library to LinkNative's Outputs, so the Windows link
+         takeover must produce it or the SDK's MSVC `link` runs (issue #123).
+         Bump with test/Hello.csproj's win-arm64 TargetFramework. -->
+    <TargetFramework Condition="$(RuntimeIdentifier.StartsWith('win'))">net11.0</TargetFramework>
     <PublishAot>true</PublishAot>
     <NativeLib>Shared</NativeLib>
     <!-- CI relocates BaseIntermediateOutputPath, which silently un-excludes

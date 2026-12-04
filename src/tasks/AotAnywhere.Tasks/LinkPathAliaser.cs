@@ -28,7 +28,9 @@ public sealed class LinkPathAliaser
     /// expect), null when it did not. False with an error only for the one
     /// unfixable shape: a space in the output file NAME itself - the name is
     /// echoed into the PDB reference embedded in the image, so linking under
-    /// an alias name and renaming afterwards would desync them.
+    /// an alias name and renaming afterwards would desync them. The import
+    /// library is held to the same rule (its default name is the DLL's, so a
+    /// spaced one in practice means a spaced output name anyway).
     public bool TryRewriteArgv(IList<string> argv, out string? aliasedOut, out string? error)
     {
         aliasedOut = null;
@@ -42,13 +44,22 @@ public sealed class LinkPathAliaser
             {
                 var outPath = argv[++i];
                 if (!HasSpace(outPath)) continue;
-                var name = Path.GetFileName(outPath);
-                if (HasSpace(name))
-                {
-                    error = $"the output file name '{name}' itself contains a space";
-                    return false;
-                }
-                argv[i] = aliasedOut = Path.Combine(DirAlias(ParentDir(outPath)), name);
+                if (!TryAliasOutput(outPath, out var aliased, out error)) return false;
+                argv[i] = aliasedOut = aliased;
+                continue;
+            }
+
+            // The import library (MsvcArgTranslator's /IMPLIB translation):
+            // `-Xlinker --out-implib -Xlinker <path>`. Also an output, so it
+            // must not take the input path's file-level symlink below - lld
+            // would replace the link rather than write through it.
+            if (arg == "-Xlinker" && i + 3 < argv.Count && argv[i + 1] == "--out-implib" && argv[i + 2] == "-Xlinker")
+            {
+                i += 3;
+                var implibPath = argv[i];
+                if (!HasSpace(implibPath)) continue;
+                if (!TryAliasOutput(implibPath, out var aliased, out error)) return false;
+                argv[i] = aliased;
                 continue;
             }
 
@@ -71,6 +82,22 @@ public sealed class LinkPathAliaser
                 : Path.Combine(DirAlias(ParentDir(arg)), fileName);
         }
 
+        return true;
+    }
+
+    /// An output path goes behind a directory alias only; its file name must
+    /// be space-free (see TryRewriteArgv).
+    bool TryAliasOutput(string path, out string aliased, out string? error)
+    {
+        var name = Path.GetFileName(path);
+        if (HasSpace(name))
+        {
+            aliased = path;
+            error = $"the output file name '{name}' itself contains a space";
+            return false;
+        }
+        aliased = Path.Combine(DirAlias(ParentDir(path)), name);
+        error = null;
         return true;
     }
 

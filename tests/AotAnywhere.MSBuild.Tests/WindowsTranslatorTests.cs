@@ -118,6 +118,27 @@ public class WindowsTranslatorTests
     }
 
     [Test]
+    public async Task ImplibBecomesAnLldOutImplibViaXlinker()
+    {
+        // ILCompiler 11+ passes /IMPLIB for a Shared DLL and lists the import
+        // library in LinkNative's Outputs; dropping it made LinkNative rerun
+        // the MSVC `link` on Linux (issue #123). -Xlinker keeps a comma in
+        // the path intact, which -Wl would split on.
+        var t = MsvcArgTranslator.Translate(MsvcArgTranslator.Tokenize(new[]
+        {
+            "/DLL", "/OUT:\"bin/native/Lib.dll\"", "/IMPLIB:\"/my out/a,b.lib\"",
+        }));
+
+        await Assert.That(Lines(t.Args)).IsEqualTo(Lines(new[]
+        {
+            "-shared", "-o", "bin/native/Lib.dll",
+            "-Xlinker", "--out-implib", "-Xlinker", "/my out/a,b.lib",
+        }));
+        await Assert.That(t.Warnings.Count).IsEqualTo(0);
+        await Assert.That(t.ObjectInputs.Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task MainCrtStartupNeedsNoFlagAndDebugEmitsSingleG()
     {
         var t = MsvcArgTranslator.Translate(new[] { "/ENTRY:mainCRTStartup", "/DEBUG:FULL", "/DEBUG" });
