@@ -489,11 +489,16 @@ jobs:
                 # The exports list must have been applied (issue #98): zig
                 # ignores -exported_symbols_list, so AotAnywherePatchAppleObject
                 # demotes every ILC external not on the list before the link.
-                # Unapplied, ILC 8 leaves ~14k managed method symbols exported;
-                # applied, only the runtime's static-library externals (a few
-                # hundred) remain - so no managed (S_P_CoreLib_*) symbol may be
-                # exported, and for the dylib the listed hello_add entry point
-                # must still be.
+                # Unapplied, ILC 8 leaves ~14k managed method symbols exported.
+                # AotAnywhereDemoteAppleArchives applies the same list to the
+                # runtime's static libraries (#124), as ld64 does, so their
+                # SystemNative_*/GlobalizationNative_* externals are hidden too;
+                # only C common symbols (the ICU shim's u*_ptr pointers) stay,
+                # since zig's linker exports every common. So: no managed
+                # (S_P_CoreLib_*) or runtime-library symbol may be exported,
+                # DotNetRuntimeDebugHeader (on ILC's list; debuggers find the
+                # runtime through it) must be, and for the dylib so must the
+                # listed hello_add entry point.
                 echo -n "  Exports check: "
                 nm -gU "$binary_path" 2>/dev/null > /tmp/exports.txt
                 export_count=$(wc -l < /tmp/exports.txt | tr -d ' ')
@@ -505,11 +510,19 @@ jobs:
                   echo "❌ FAIL - managed symbols are exported: $(grep -c S_P_CoreLib_ /tmp/exports.txt)"
                   continue
                 fi
+                if grep -qE " _(SystemNative|GlobalizationNative)_" /tmp/exports.txt; then
+                  echo "❌ FAIL - runtime static-library symbols are exported: $(grep -cE ' _(SystemNative|GlobalizationNative)_' /tmp/exports.txt)"
+                  continue
+                fi
+                if ! grep -q " _DotNetRuntimeDebugHeader$" /tmp/exports.txt; then
+                  echo "❌ FAIL - _DotNetRuntimeDebugHeader is not exported"
+                  continue
+                fi
                 if [[ "$target" == lib-* ]] && ! grep -q " T _hello_add$" /tmp/exports.txt; then
                   echo "❌ FAIL - _hello_add is not exported"
                   continue
                 fi
-                echo "✅ $export_count exported symbols, no managed symbols"
+                echo "✅ $export_count exported symbols, no managed or runtime-library symbols"
               fi
 
               # Linux binaries were stripped by the shim's llvm-objcopy

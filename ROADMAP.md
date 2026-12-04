@@ -48,9 +48,12 @@ maintenance.
    before `strip -x`. `AotAnywherePatchAppleObject` now applies the exports
    list itself — pre-link nlist surgery on the ILC object setting `N_PEXT` on
    every external not in `ExportsFile`; zig emits those hidden and `-x` drops
-   them. No re-sign needed since the surgery is on the relocatable input. The
-   runtime's static libraries are not rewritten, so their few hundred externals
-   still show in `nm -gU`.
+   them. No re-sign needed since the surgery is on the relocatable input.
+   `AotAnywhereDemoteAppleArchives` (#124) does the same to copies of the
+   runtime's static libraries, as ld64 applies the list to every input:
+   `Hello` went from ~215 exports to 7, `HelloLib.dylib` from ~320 to ~115.
+   The remainder are C common symbols (the ICU shim's `u*_ptr` pointers),
+   which zig's Mach-O linker always exports; hiding those needs a zig change.
 
 ## Tier 3 — Architecture / tech debt
 
