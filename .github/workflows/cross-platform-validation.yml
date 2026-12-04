@@ -262,14 +262,17 @@ jobs:
       - parallel:
           # All Linux targets link via the direct zig invocation (the only
           # Linux link flow; the clang shim hard-errors if a Linux link
-          # reaches it). The extra linux-x64 variants, spread across the
-          # groups to keep the four streams balanced at 4/4/4/4:
+          # reaches it). The extra variants, spread across the groups to
+          # keep the four streams roughly balanced at 4/4/4/5:
           #   <rid>-selftest     - net10.0, real ICU/zlib/OpenSSL,
           #                        exercised at run time (on macOS also
           #                        the ICU shim's exported commons, #124)
           #   lib-linux-x64      - NativeLib=Shared library
           #   lib-osx-*          - NativeLib=Shared dylibs, which is where
           #                        the exports list matters (#98, #124)
+          #   lib-win-x64        - NativeLib=Shared net11.0 DLL, whose
+          #                        import library LinkNative requires
+          #                        (#123); build-only
           - name: Build glibc Linux targets
             shell: bash
             run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "linux-x64,linux-arm64,linux-arm,linux-x64-selftest"
@@ -279,9 +282,9 @@ jobs:
           - name: Build macOS targets
             shell: bash
             run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "osx-x64,osx-arm64,lib-osx-arm64,lib-osx-x64"
-          - name: Build Windows targets, linux shared library and macOS x64 selftest
+          - name: Build Windows targets, shared libraries and macOS x64 selftest
             shell: bash
-            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "win-x64,win-arm64,lib-linux-x64,osx-x64-selftest"
+            run: bash .github/scripts/build-targets.sh "${{ matrix.host-name }}" "win-x64,win-arm64,lib-win-x64,lib-linux-x64,osx-x64-selftest"
 
 
       - name: Upload build artifacts

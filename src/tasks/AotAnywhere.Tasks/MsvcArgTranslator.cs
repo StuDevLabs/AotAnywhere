@@ -115,6 +115,18 @@ public static class MsvcArgTranslator
 
                 if ((p = OptPayload(opt, "OUT")) != null) { t.Args.Add("-o"); t.Args.Add(p); t.OutPath = p; continue; }
                 if ((p = OptPayload(opt, "DEF")) != null) { t.Args.Add(p); continue; } // lld takes a .def as a plain input
+                if ((p = OptPayload(opt, "IMPLIB")) != null)
+                {
+                    // A DLL's import library. ILCompiler 11+ lists it in
+                    // LinkNative's Outputs, so it must be produced - else the
+                    // SDK's LinkNative reruns and execs `link` (on Linux, the
+                    // coreutils hard-link tool; issue #123). -Xlinker rather
+                    // than -Wl, so a comma in the path survives; zig hands it
+                    // to lld-link as -IMPLIB:, which the /OPT replay keeps.
+                    t.Args.Add("-Xlinker"); t.Args.Add("--out-implib");
+                    t.Args.Add("-Xlinker"); t.Args.Add(p);
+                    continue;
+                }
                 if (EqI(opt, "DLL")) { t.Args.Add("-shared"); continue; }
                 if ((p = OptPayload(opt, "LIBPATH")) != null) { t.Args.Add("-L" + p); continue; }
                 if ((p = OptPayload(opt, "SUBSYSTEM")) != null)

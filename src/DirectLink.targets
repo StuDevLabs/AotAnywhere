@@ -437,7 +437,11 @@
        /OPT flags through (without them the binary is ~15% larger; issue #65).
        Replaces link_shim.zig's link.exe personality (reached today by pointing
        $(CppLinker) at the shim). Same BeforeTargets="LinkNative" seam as the
-       Linux/macOS takeovers.
+       Linux/macOS takeovers; Outputs mirror LinkNative's: $(NativeBinary)
+       plus $(_LinkNativeOutputs), which ILCompiler 11+ defines to add a Shared
+       DLL's import library (older packs leave it unset; the duplicate
+       $(NativeBinary) is harmless). Plain expansion, not a property function:
+       a function's result is escaped, so its ';' would not split.
 
        The MSVC framing the SDK's LinkNative writes into link.rsp for a Windows
        target is reconstructed here as items (unquoted - these are MSBuild item
@@ -462,7 +466,7 @@
           BeforeTargets="LinkNative"
           DependsOnTargets="SetupOSSpecificProps;OverwriteTargetTriple;SetPathToZig"
           Inputs="$(NativeObject);@(NativeLibrary)"
-          Outputs="$(NativeBinary)">
+          Outputs="$(NativeBinary);$(_LinkNativeOutputs)">
 
     <ItemGroup>
       <!-- Quoted exactly as the SDK's LinkNative writes these into link.rsp, so
@@ -476,6 +480,10 @@
     </ItemGroup>
 
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName($(NativeBinary)))" />
+    <!-- lld writes the import library but does not create its directory, and
+         NativeImportLibrary may point away from the DLL's. -->
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName($(NativeImportLibrary)))"
+             Condition="'$(NativeLib)' == 'Shared' and '$(NativeImportLibrary)' != ''" />
 
     <Message Importance="high" Text="AotAnywhere: linking $(NativeBinary) with zig directly (Windows, via task)" />
 
@@ -485,6 +493,17 @@
         SupportDir="$(NativeIntermediateOutputPath)"
         GlueSource="$(AotAnywhereMsvcGlueSource)"
         Optimize="$(_AotAnywhereWinLinkOptimize)" />
+
+    <!-- LinkNative only skips itself when every one of its Outputs is up to
+         date; any output left missing here makes it run and exec the SDK's
+         MSVC `"link" @link.rsp`, which on a Linux host is coreutils' hard-link
+         tool ("link: missing operand", issue #123). Fail with the real cause
+         instead. -->
+    <ItemGroup>
+      <_AotAnywhereWinLinkOutput Include="$(NativeBinary);$(_LinkNativeOutputs)" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_AotAnywhereWinLinkOutput.Identity)')"
+           Text="AotAnywhere: the Windows link did not produce '%(_AotAnywhereWinLinkOutput.Identity)', which the SDK's LinkNative expects; without it LinkNative would rerun with the MSVC linker, which cannot run on this host." />
 
   </Target>
 

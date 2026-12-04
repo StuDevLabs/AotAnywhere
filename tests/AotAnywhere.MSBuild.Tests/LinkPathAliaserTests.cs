@@ -76,6 +76,47 @@ public class LinkPathAliaserTests
     }
 
     [Test]
+    public async Task ImportLibraryIsAliasedAsAnOutputNotAnInput()
+    {
+        // The import library is written by lld, so it takes a directory alias
+        // (shared with -o here), never the input path's file-level symlink.
+        var (aliaser, links) = Make();
+        var argv = new List<string>
+        {
+            "cc", "-o", "/my repo/bin/Lib.dll",
+            "-Xlinker", "--out-implib", "-Xlinker", "/my repo/bin/Lib.lib",
+            "in.obj",
+        };
+
+        var ok = aliaser.TryRewriteArgv(argv, out var aliasedOut, out var error);
+
+        await Assert.That(ok).IsTrue();
+        await Assert.That(error).IsNull();
+        await Assert.That(aliasedOut).IsEqualTo($"{Scratch}/d0/Lib.dll");
+        await Assert.That(argv[3]).IsEqualTo("-Xlinker");
+        await Assert.That(argv[4]).IsEqualTo("--out-implib");
+        await Assert.That(argv[6]).IsEqualTo($"{Scratch}/d0/Lib.lib");
+        await Assert.That(links.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task SpacedImportLibraryFileNameIsRefusedLikeTheOutput()
+    {
+        var (aliaser, links) = Make();
+        var argv = new List<string>
+        {
+            "cc", "-o", "/bin/Lib.dll",
+            "-Xlinker", "--out-implib", "-Xlinker", "/bin/My Lib.lib",
+        };
+
+        var ok = aliaser.TryRewriteArgv(argv, out _, out var error);
+
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error!).Contains("My Lib.lib");
+        await Assert.That(links.Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task SpacedInputFileNameGetsAFileLevelSymlinkKeepingTheExtension()
     {
         var (aliaser, links) = Make();

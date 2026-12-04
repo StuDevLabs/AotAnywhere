@@ -61,9 +61,11 @@ for target in "${TARGET_ARRAY[@]}"; do
   # Pseudo-target decorations select publish variants of the same RID; the
   # artifact directory keeps the decorated name so the validate job can
   # exercise each variant:
-  #   lib-<rid>      - test/HelloLib, a NativeLib=Shared library (Linux
-  #                    and macOS; the dylib proves the exports list is
-  #                    applied on a zig macho link, issues #98 and #124)
+  #   lib-<rid>      - test/HelloLib, a NativeLib=Shared library (Linux,
+  #                    macOS and Windows; the dylib proves the exports list
+  #                    is applied on a zig macho link, issues #98 and #124;
+  #                    the net11.0 DLL that the import library is produced,
+  #                    issue #123)
   #   <rid>-selftest - Hello with AotAnywhereSelfTest=true: net10.0 and real
   #                    ICU (no InvariantGlobalization), zlib and OpenSSL
   #                    exercised at run time via --selftest
@@ -147,10 +149,10 @@ for target in "${TARGET_ARRAY[@]}"; do
     # On Windows hosts the SDK links win-* natively with MSVC and the
     # package stays inert - which is itself worth validating. On Linux and
     # macOS hosts the AotAnywhereWindowsLink task drives zig's MinGW link.
-    if dotnet publish test/Hello.csproj \
-      -r "$target" \
+    if dotnet publish "$project" \
+      -r "$rid" \
+      ${variant_args[@]+"${variant_args[@]}"} \
       -c Release \
-      -p:InvariantGlobalization=true \
       -p:BaseIntermediateOutputPath="$obj_dir" \
       -p:BaseOutputPath="$bin_dir" \
       --output "artifacts/$host_name/$target"; then
@@ -170,6 +172,7 @@ for target in "${TARGET_ARRAY[@]}"; do
   if [[ "$build_result" == "success" ]]; then
     binary_name="$binary_base"
     [[ "$rid" == win-* ]] && binary_name="$binary_base.exe"
+    [[ "$rid" == win-* && "$binary_base" == "HelloLib" ]] && binary_name="$binary_base.dll"
     [[ "$rid" == linux-* && "$binary_base" == "HelloLib" ]] && binary_name="$binary_base.so"
     [[ "$rid" == osx-* && "$binary_base" == "HelloLib" ]] && binary_name="$binary_base.dylib"
 
@@ -203,10 +206,10 @@ for target in "${TARGET_ARRAY[@]}"; do
       # copied by the SDK on Windows hosts and by the package's
       # AotAnywhereCopyWindowsPdb target on cross hosts.
       if [[ "$rid" == win-* ]]; then
-        if [ -f "artifacts/$host_name/$target/Hello.pdb" ]; then
-          echo "✅ Symbol sidecar check: Hello.pdb present"
+        if [ -f "artifacts/$host_name/$target/$binary_base.pdb" ]; then
+          echo "✅ Symbol sidecar check: $binary_base.pdb present"
         else
-          echo "❌ Symbol sidecar check: Hello.pdb missing"
+          echo "❌ Symbol sidecar check: $binary_base.pdb missing"
           build_success=false
         fi
       fi
