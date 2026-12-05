@@ -34,7 +34,11 @@ Things to know:
   to the MinGW library exporting the same functions — currently .NET 11's
   `Synchronization.lib`, linked as `api-ms-win-core-synch-l1-2-0`.
 - The `/GS` stack cookie is randomized at startup, mirroring MSVC's
-  `__security_init_cookie`.
+  `__security_init_cookie`. The x64 `__security_check_cookie` is written in
+  assembly to keep MSVC's register contract: MSVC-compiled epilogues call it
+  with the function's return value already in `rax`, so it may touch only
+  `rcx` and flags. A C version clobbered `rax` and corrupted return values
+  across the runtime (issues #126 and #127).
 - `/OPT:REF` and `/OPT:ICF` (dead-code stripping and identical-code folding)
   are honored with a second link pass — zig cc cannot pass COFF `/OPT` flags
   through, so the task replays the underlying lld-link invocation with the

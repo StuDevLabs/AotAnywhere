@@ -48,6 +48,14 @@ jobs:
             dotnet publish test/Hello.csproj -r "$rid" -c Release -p:InvariantGlobalization=true \
               -p:BaseIntermediateOutputPath="$RUNNER_TEMP/obj/hello-$rid/" -o "out/$rid/hello"
           done
+          # Hello publishes win-x64 as net10.0 everywhere else, but net11.0 is
+          # where a broken MSVC-helper contract in the glue shows up reliably:
+          # issue #127, a clobbered rax from __security_check_cookie that
+          # crashed every net11.0 win-x64 binary at startup, while net10.0
+          # mostly survived the same garbage (#126).
+          dotnet publish test/Hello.csproj -r win-x64 -c Release -p:InvariantGlobalization=true \
+            -p:HelloTargetFramework=net11.0 \
+            -p:BaseIntermediateOutputPath="$RUNNER_TEMP/obj/hello-net11-win-x64/" -o "out/win-x64/hello-net11"
       - uses: actions/upload-artifact@v7
         with:
           name: windows-binaries
@@ -118,5 +126,12 @@ jobs:
         run: |
           $o = & "out/${{ matrix.rid }}/hello/Hello.exe"
           if ($LASTEXITCODE -ne 0 -or $o -ne 'Hello World') { throw "Hello: exit $LASTEXITCODE, output '$o'" }
+          "ok"
+
+      - name: Hello (net11.0) runs
+        if: matrix.rid == 'win-x64'
+        run: |
+          $o = & "out/win-x64/hello-net11/Hello.exe"
+          if ($LASTEXITCODE -ne 0 -or $o -ne 'Hello World') { throw "Hello net11.0: exit $LASTEXITCODE, output '$o'" }
           "ok"
 
