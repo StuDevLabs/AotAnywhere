@@ -32,7 +32,7 @@ SDKs, cross toolchains or system packages to install on the build machine.
    ```xml
    <Project Sdk="Microsoft.NET.Sdk">
 
-     <Sdk Name="StuDev.AotAnywhere" Version="1.2.0" />
+     <Sdk Name="StuDev.AotAnywhere" Version="1.2.1" />
    ```
 
    (Or omit the `Version` and pin it once in `global.json` under
