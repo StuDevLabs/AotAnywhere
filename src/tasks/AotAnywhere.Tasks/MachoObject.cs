@@ -56,6 +56,64 @@ internal static class MachoObject
         }
     }
 
+    /// Clears the `mask` bits of the flags word of every section named
+    /// `sectionName` in a 64-bit little-endian Mach-O relocatable object, in
+    /// place in `data`. Returns true when the buffer was modified; false when
+    /// the section is absent or the bits are already clear. Throws
+    /// MachoFormatException when `data` is not the MH_OBJECT expected.
+    public static bool ClearSectionFlags(byte[] data, string sectionName, uint mask)
+    {
+        var changed = false;
+
+        ForEachLoadCommand(data, (cmd, offset, cmdsize) =>
+        {
+            if (cmd != LcSegment64)
+                return;
+
+            // segment_command_64: cmd cmdsize segname[16] vmaddr vmsize
+            // fileoff filesize maxprot initprot nsects flags; section
+            // headers (80 bytes each) follow at +72.
+            if (cmdsize < 72)
+                throw new MachoFormatException("truncated segment command");
+
+            var nsects = Rd32(data, offset + 8 + 56);
+            if (72 + (long)nsects * 80 > cmdsize)
+                throw new MachoFormatException("section headers past segment command");
+
+            for (uint s = 0; s < nsects; s++)
+            {
+                var so = (int)(offset + 72 + (long)s * 80);
+                if (!SectionNameEquals(data, so, sectionName))
+                    continue;
+
+                // section_64 flags live at +64 (sectname[16] segname[16]
+                // addr(8) size(8) offset(4) align(4) reloff(4) nreloc(4)).
+                var flagsOffset = so + 64;
+                var flags = Rd32(data, flagsOffset);
+                if ((flags & mask) != 0)
+                {
+                    Wr32(data, flagsOffset, flags & ~mask);
+                    changed = true;
+                }
+            }
+        });
+
+        return changed;
+    }
+
+    static bool SectionNameEquals(byte[] data, int nameOffset, string name)
+    {
+        if (name.Length > 16)
+            return false;
+        for (var i = 0; i < 16; i++)
+        {
+            var expected = i < name.Length ? (byte)name[i] : (byte)0;
+            if (data[nameOffset + i] != expected)
+                return false;
+        }
+        return true;
+    }
+
     public static uint Rd32(byte[] d, int o) => (uint)(d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24));
 
     public static void Wr32(byte[] d, int o, uint v)
