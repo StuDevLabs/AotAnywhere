@@ -20,56 +20,6 @@ public static class MachoEhTablePatcher
     /// relocatable object, in place in `data`. Returns true when the buffer
     /// was modified; false when the section is absent or already clear.
     /// Throws MachoFormatException when `data` is not the MH_OBJECT expected.
-    public static bool ClearDebugAttr(byte[] data, string sectionName)
-    {
-        var changed = false;
-
-        MachoObject.ForEachLoadCommand(data, (cmd, offset, cmdsize) =>
-        {
-            if (cmd != MachoObject.LcSegment64)
-                return;
-
-            // segment_command_64: cmd cmdsize segname[16] vmaddr vmsize
-            // fileoff filesize maxprot initprot nsects flags; section
-            // headers (80 bytes each) follow at +72.
-            if (cmdsize < 72)
-                throw new MachoFormatException("truncated segment command");
-
-            var nsects = MachoObject.Rd32(data, offset + 8 + 56);
-            if (72 + (long)nsects * 80 > cmdsize)
-                throw new MachoFormatException("section headers past segment command");
-
-            for (uint s = 0; s < nsects; s++)
-            {
-                var so = (int)(offset + 72 + (long)s * 80);
-                if (!SectionNameEquals(data, so, sectionName))
-                    continue;
-
-                // section_64 flags live at +64 (sectname[16] segname[16]
-                // addr(8) size(8) offset(4) align(4) reloff(4) nreloc(4)).
-                var flagsOffset = so + 64;
-                var flags = MachoObject.Rd32(data, flagsOffset);
-                if ((flags & SAttrDebug) != 0)
-                {
-                    MachoObject.Wr32(data, flagsOffset, flags & ~SAttrDebug);
-                    changed = true;
-                }
-            }
-        });
-
-        return changed;
-    }
-
-    static bool SectionNameEquals(byte[] data, int nameOffset, string name)
-    {
-        if (name.Length > 16)
-            return false;
-        for (var i = 0; i < 16; i++)
-        {
-            var expected = i < name.Length ? (byte)name[i] : (byte)0;
-            if (data[nameOffset + i] != expected)
-                return false;
-        }
-        return true;
-    }
+    public static bool ClearDebugAttr(byte[] data, string sectionName) =>
+        MachoObject.ClearSectionFlags(data, sectionName, SAttrDebug);
 }

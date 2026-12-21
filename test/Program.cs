@@ -27,8 +27,25 @@ GC.WaitForPendingFinalizers();
 if (junk[63] is null)
     return 1;
 
+// Unboxing-stub smoke: a delegate bound to a boxed struct's override points
+// at ILC's unboxing stub, and asking it for its method makes the runtime
+// resolve that stub (RhGetCodeTarget, then
+// GetTargetOfUnboxingAndInstantiatingStub). With zig's macOS link the stubs
+// used to land inside the managed-code range with an empty __unbox range, so
+// the runtime looked them up as managed methods and dereferenced a null LSDA
+// (SIGSEGV in UnixNativeCodeManager::FindMethodInfo - issue #136).
+object boxedProbe = new UnboxProbe(42);
+Func<string> probe = boxedProbe.ToString;
+if (probe() != "42" || System.Diagnostics.DiagnosticMethodInfo.Create(probe) is { Name: not "ToString" })
+    return 1;
+
 Console.WriteLine("Hello World");
 return 0;
+
+readonly struct UnboxProbe(int value)
+{
+    public override string ToString() => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
 
 #if SELFTEST
 // Exercises the native interop surfaces beyond Hello World: real ICU

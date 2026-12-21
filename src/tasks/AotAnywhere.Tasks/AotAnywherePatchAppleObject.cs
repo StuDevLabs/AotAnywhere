@@ -8,6 +8,10 @@ namespace AotAnywhere.Tasks;
 ///  - clears S_ATTR_DEBUG on __DATA,.dotnet_eh_table so zig's Mach-O linker
 ///    does not drop the managed GC-info table from the binary (which would
 ///    make the first garbage collection crash - see MachoEhTablePatcher);
+///  - clears the instruction attributes on __TEXT,__unbox so zig keeps the
+///    unboxing stubs in their own output section instead of folding them into
+///    the managed-code range, where the runtime mistakes them for managed
+///    methods and crashes (see MachoUnboxSectionPatcher);
 ///  - when ApplyExportsList is set, demotes every defined external symbol not
 ///    named in ExportsFile to private-external, which is how the SDK's
 ///    `-exported_symbols_list` (ignored by zig) takes effect - see
@@ -49,6 +53,18 @@ public sealed class AotAnywherePatchAppleObject : MSBuildTask
             {
                 Log.LogMessage(MessageImportance.Low,
                     $"AotAnywhere: no .dotnet_eh_table debug attribute to clear in '{ObjectFile}'.");
+            }
+
+            if (MachoUnboxSectionPatcher.ClearCodeAttrs(data))
+            {
+                changed = true;
+                Log.LogMessage(MessageImportance.Low,
+                    $"AotAnywhere: cleared instruction attributes on __unbox in '{ObjectFile}'.");
+            }
+            else
+            {
+                Log.LogMessage(MessageImportance.Low,
+                    $"AotAnywhere: no __unbox instruction attributes to clear in '{ObjectFile}'.");
             }
 
             if (ApplyExportsList)

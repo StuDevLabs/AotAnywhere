@@ -60,13 +60,16 @@ jobs:
           restore-keys: |
             nuget-ci-${{ runner.os }}-
       # For the AotAnywhereUpxCompress publish below. Pinned release download:
-      # no winget/choco on the runner path to flake.
+      # no winget/choco on the runner path to flake. PowerShell's
+      # Expand-Archive rather than unzip: the windows-latest image's Git Bash
+      # stopped shipping unzip (December 2026).
       - name: Install UPX
-        shell: bash
+        shell: pwsh
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/upx.zip" https://github.com/upx/upx/releases/download/v5.2.0/upx-5.2.0-win64.zip
-          unzip -q "$RUNNER_TEMP/upx.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/upx-5.2.0-win64" >> "$GITHUB_PATH"
+          $zip = Join-Path $env:RUNNER_TEMP 'upx.zip'
+          Invoke-WebRequest -Uri https://github.com/upx/upx/releases/download/v5.2.0/upx-5.2.0-win64.zip -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+          Join-Path $env:RUNNER_TEMP 'upx-5.2.0-win64' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Build
         shell: bash
         run: |

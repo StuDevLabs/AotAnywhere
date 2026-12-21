@@ -11,17 +11,20 @@
    first collection). Defining the bracket symbols ourselves in bookend
    objects wins over the synthesis and restores a correct range.
 
-   The bracket deliberately covers the ILC object's whole executable payload,
-   including its small native __text chunk: that chunk holds only leaf thunks
-   (DelegateCtor stubs, static-base helpers, reflection branch islands) that
-   never contain calls, so they can never appear as a return address in a
-   scanned stack frame. Windows makes the same trade - .unbox is /merge'd
-   into .text inside the managed range.
+   The bracket deliberately covers the rest of the ILC object's executable
+   payload, including its small native __text chunk: that chunk holds only
+   leaf thunks (DelegateCtor stubs, static-base helpers, reflection branch
+   islands) that never contain calls, so they can never appear as a return
+   address in a scanned stack frame.
 
-   The __unbox brackets are pinned to an empty range here (all at the same
-   address): zig cannot reproduce the section grouping an exact unbox range
-   needs, and an empty range only degrades unboxing-stub introspection
-   (RhGetCodeTarget), matching the pre-fix zig status quo.
+   The unboxing stubs are NOT part of the bracket: ILC emits them in
+   __TEXT,__unbox, and AotAnywherePatchAppleObject strips that section's
+   instruction attributes before the link so zig keeps it as its own output
+   section (see MachoUnboxSectionPatcher). zig then synthesizes accurate
+   section$start/end$__TEXT$__unbox brackets itself, so they are deliberately
+   not defined here. Pinning them to an empty range (as this file once did)
+   left the stubs inside the managed-code range, where the runtime took a stub
+   for a managed method and dereferenced its null LSDA (issue #136).
 
    Directive-only, so it assembles for both osx-arm64 and osx-x64. The
    section must keep the pure_instructions attribute so the linker folds the
@@ -31,9 +34,3 @@
 
 .globl "section$start$__TEXT$__managedcode"
 "section$start$__TEXT$__managedcode":
-
-.globl "section$start$__TEXT$__unbox"
-"section$start$__TEXT$__unbox":
-
-.globl "section$end$__TEXT$__unbox"
-"section$end$__TEXT$__unbox":

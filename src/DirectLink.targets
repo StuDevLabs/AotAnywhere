@@ -231,8 +231,10 @@
            section$start/end brackets the NativeAOT bootstrapper registers as
            the managed-code range - an empty range fail-fasts the first GC's
            stack root-scan (silent SIGABRT). Bracketing the ILC object with
-           these bookends defines the four bracket symbols at the right spots
-           (our definitions win over the synthesis). Position on the link line
+           these bookends defines the managed-code bracket symbols at the
+           right spots (our definitions win over the synthesis); __unbox is
+           kept out of the bracket as its own section by
+           AotAnywherePatchAppleObject. Position on the link line
            is load-bearing: start immediately before the object, end
            immediately after - and zig cc reorders inline source files after
            object-file args, so the bookends must be pre-assembled .o files
