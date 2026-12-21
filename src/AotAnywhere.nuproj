@@ -46,10 +46,6 @@
       <Pack>true</Pack>
       <PackagePath>build</PackagePath>
     </None>
-    <None Include="UpxCompress.targets">
-      <Pack>true</Pack>
-      <PackagePath>build</PackagePath>
-    </None>
     <None Include="ToolPack.targets">
       <Pack>true</Pack>
       <PackagePath>build</PackagePath>
